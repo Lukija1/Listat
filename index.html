@@ -140,6 +140,16 @@ body.noselect{user-select:none;-webkit-user-select:none}
 .preview div{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .preview .c{padding-left:22px;color:var(--muted)}
 .preview .c::before{content:"↳ ";opacity:.6}
+.robar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));width:min(528px,calc(100% - 32px));background:#1d3e60;border:1px solid var(--line);border-radius:16px;padding:10px 10px 10px 16px;box-shadow:0 8px 28px rgba(0,8,20,.5);z-index:6;font-size:14px;line-height:1.4}
+.robar .row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.robar .t{min-width:0;overflow-wrap:anywhere;color:var(--muted)}
+.robar .t b{color:var(--ink);font-weight:600}
+.robar .btn{padding:10px 14px;font-size:14px;white-space:nowrap}
+.btn.del{background:rgba(255,143,135,.15);color:var(--neg)}
+.items.ro .it.sel{background:rgba(90,174,232,.14);box-shadow:inset 3px 0 0 var(--accent)}
+.undo{position:fixed;left:0;right:0;margin:0 auto;width:fit-content;bottom:calc(86px + env(safe-area-inset-bottom));background:#1d3e60;color:var(--ink);border:1px solid var(--line);padding:6px 6px 6px 16px;border-radius:12px;font-size:14px;box-shadow:var(--shadow);z-index:21;display:flex;align-items:center;gap:12px;max-width:92vw}
+.undo span{overflow-wrap:anywhere}
+.undo .btn{padding:8px 12px;font-size:14px}
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);background:#1d3e60;color:var(--ink);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:20;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
 [hidden]{display:none!important}
@@ -150,6 +160,7 @@ body.noselect{user-select:none;-webkit-user-select:none}
 <button class="btn primary fab" id="fab" hidden></button>
 <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<div class="undo" id="undo" hidden></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -257,7 +268,7 @@ function parseText(raw, nameHint){
 }
 
 /* ---------- näkymät ---------- */
-let view={v:'home'}, useHist=true, sheetOpen=false, afterClose=null, filter='all', reorder=false, homeReorder=false;
+let view={v:'home'}, useHist=true, sheetOpen=false, afterClose=null, filter='all', reorder=false, homeReorder=false, roSel=null;
 const openSet=new Set(); // auki olevat pääkohdat (vain tämän käyttökerran ajan)
 try{ if(window.top!==window) useHist=false; }catch(e){ useHist=false; }
 if(useHist){ try{ history.replaceState({v:'home'},''); }catch(e){ useHist=false; } }
@@ -284,6 +295,7 @@ function exitReorder(){
   reorder=false; homeReorder=false; render();
 }
 function render(){
+  if(!reorder) roSel=null;
   if(view.v==='list' && store.lists[view.id]) renderList(); else { view={v:'home'}; reorder=false; renderHome(); }
 }
 
@@ -410,7 +422,7 @@ function itemRow(it,child,hideDone){
 
 function roRow(it,child){
   const kids=it.children||[];
-  return `<div class="it${child?' child':''}${kids.length?' parent':''}${it.done?' done':''}" data-id="${it.id}">
+  return `<div class="it${child?' child':''}${kids.length?' parent':''}${it.done?' done':''}${it.id===roSel?' sel':''}" data-id="${it.id}">
     <span class="tick">${ICON.check}</span><div class="txt">${esc(it.text)}</div>
     <button class="grip" data-grip aria-label="Vedä siirtääksesi">${ICON.grip}</button></div>`;
 }
@@ -453,7 +465,7 @@ function renderList(){
   const items=$('#items');
   if(items) onLongPress(items,'.it',(row,y)=>{
     const id=row.dataset.id, oldTop=row.getBoundingClientRect().top;
-    enterReorder(); renderList();
+    roSel=id; enterReorder(); renderList();
     const el=document.querySelector(`#items .it[data-id="${id}"]`); keepUnder(el,oldTop); if(el) beginItemDrag(el,y,L);
   });
   if(items) items.addEventListener('click',e=>{
@@ -475,18 +487,56 @@ function renderList(){
 
 /* ---------- järjestäminen vetämällä ---------- */
 function renderReorder(L){
+  if(roSel && !findItem(L,roSel)) roSel=null;
   $('#app').innerHTML=`<header><div class="topbar"><div class="label">${esc(L.name)}</div><button class="btn primary" id="roDone" style="padding:9px 18px">Valmis</button></div>
     <div class="total name">Järjestä</div></header>
-    <p class="rohint">Vedä kohtaa ≡-kahvasta tai painamalla sitä pitkään. Pääkohta siirtyy alakohtineen. Alakohdan voi vetää myös toisen pääkohdan alle.</p>
-    <div class="items ro" id="items">${L.items.map(it=>`<div class="grp" data-g="${it.id}">${roRow(it,false)}${(it.children||[]).map(c=>roRow(c,true)).join('')}</div>`).join('')}</div>`;
+    <p class="rohint">Vedä kohtaa ≡-kahvasta tai painamalla sitä pitkään. Pääkohta siirtyy alakohtineen. Napauta kohtaa, niin voit poistaa sen.</p>
+    <div class="items ro" id="items">${L.items.map(it=>`<div class="grp" data-g="${it.id}">${roRow(it,false)}${(it.children||[]).map(c=>roRow(c,true)).join('')}</div>`).join('')}</div>
+    <div class="robar" id="roBar" hidden></div>`;
   $('#fab').hidden=true;
   $('#roDone').onclick=exitReorder;
   const box=$('#items');
   box.addEventListener('pointerdown',e=>{
     const g=e.target.closest('[data-grip]'); if(!g || drag) return;
-    e.preventDefault(); beginItemDrag(g.closest('.it'), e.clientY, L);
+    e.preventDefault(); const row=g.closest('.it'); selectRow(L,row.dataset.id); beginItemDrag(row, e.clientY, L);
   });
-  onLongPress(box,'.it',(row,y)=>beginItemDrag(row,y,L));
+  onLongPress(box,'.it',(row,y)=>{ selectRow(L,row.dataset.id); beginItemDrag(row,y,L); });
+  box.addEventListener('click',e=>{ if(blockClick()||e.target.closest('[data-grip]')) return; const row=e.target.closest('.it'); if(row) selectRow(L, roSel===row.dataset.id?null:row.dataset.id); });
+  renderRoBar(L);
+}
+function selectRow(L,id){
+  roSel=id;
+  $$('#items .it').forEach(r=>r.classList.toggle('sel', r.dataset.id===id));
+  renderRoBar(L);
+}
+function renderRoBar(L,confirmKids){
+  const bar=$('#roBar'); if(!bar) return;
+  const f=roSel&&findItem(L,roSel);
+  if(!f){ bar.hidden=true; bar.innerHTML=''; return; }
+  const kids=(f.it.children||[]).length;
+  bar.hidden=false;
+  bar.innerHTML = confirmKids
+    ? `<div class="t" style="margin-bottom:8px">Poistetaanko <b>${esc(f.it.text)}</b> ja sen ${kids} alakohtaa?</div>
+       <div class="actions" style="margin:0"><button class="btn ghost" id="rbNo">Peruuta</button><button class="btn del" id="rbYes">Poista</button></div>`
+    : `<div class="row"><div class="t">Valittu: <b>${esc(f.it.text)}</b>${kids?` (${kids} alakohtaa)`:''}</div><button class="btn del" id="rbDel">Poista</button></div>`;
+  if(confirmKids){ $('#rbNo').onclick=()=>renderRoBar(L); $('#rbYes').onclick=()=>deleteSel(L); }
+  else $('#rbDel').onclick=()=>{ if(kids) renderRoBar(L,true); else deleteSel(L); };
+}
+function deleteSel(L){
+  const f=roSel&&findItem(L,roSel); if(!f) return;
+  const snap=JSON.stringify(L.items), name=f.it.text;
+  f.arr.splice(f.idx,1); fixParents(L); L.updatedAt=Date.now(); persist();
+  roSel=null;
+  const restore=()=>{ L.items=JSON.parse(snap); L.updatedAt=Date.now(); persist(); render(); };
+  if(!L.items.length) exitReorder(); else renderList();
+  undoToast(`Poistettu: ${name}`, restore);
+}
+let undoT=0;
+function undoToast(text,onUndo){
+  const el=$('#undo');
+  el.innerHTML=`<span>${esc(text)}</span><button class="btn" id="undoBtn">Kumoa</button>`; el.hidden=false;
+  clearTimeout(undoT); undoT=setTimeout(()=>{ el.hidden=true; },6000);
+  $('#undoBtn').onclick=()=>{ clearTimeout(undoT); el.hidden=true; onUndo(); };
 }
 function beginItemDrag(row,y,L){
   const box=$('#items'), isChild=row.classList.contains('child');
