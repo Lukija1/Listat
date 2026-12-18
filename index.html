@@ -88,7 +88,6 @@ h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .tick svg{opacity:0;transition:opacity .15s}
 .it.done .tick{background:var(--etf);border-color:var(--etf)}
 .it.done .tick svg{opacity:1}
-.it.part .tick{border-color:var(--etf);background:var(--etf-soft)}
 .more{flex:none;background:transparent;border:0;color:var(--muted);padding:8px 10px;border-radius:10px;cursor:pointer;opacity:.75}
 .more svg{display:block}
 .topbtns{display:flex;align-items:center;gap:4px}
@@ -409,10 +408,9 @@ function renderHome(){
 function itemRow(it,child,hideDone){
   const kids=it.children||[];
   if(hideDone && it.done) return '';
-  const part=!it.done && kids.some(c=>c.done);
   const isOpen=kids.length && openSet.has(it.id);
   const exp=kids.length?`<button class="exp${isOpen?' open':''}" data-exp aria-expanded="${isOpen?'true':'false'}" aria-label="${isOpen?'Piilota':'Näytä'} alakohdat">${kids.filter(c=>c.done).length}/${kids.length}${ICON.chev}</button>`:'';
-  let h=`<div class="it${child?' child':''}${kids.length?' parent':''}${isOpen?' open':''}${it.done?' done':''}${part?' part':''}" data-id="${it.id}">
+  let h=`<div class="it${child?' child':''}${kids.length?' parent':''}${isOpen?' open':''}${it.done?' done':''}" data-id="${it.id}">
     <button class="tick" aria-label="${it.done?'Poista merkintä':'Merkitse tehdyksi'}">${ICON.check}</button>
     <div class="txt">${esc(it.text)}</div>${exp}
     <button class="more" data-more="${it.id}" aria-label="Muokkaa kohtaa">${ICON.dots}</button></div>`;
